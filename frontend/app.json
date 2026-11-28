@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "QR Lab Issue Reporter",
+    "slug": "qr-lab-issue-reporter",
+    "version": "1.0.0",
+    "scheme": "qrlab",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Camera access is used to scan computer lab workstation QR codes."
+      }
+    },
+    "android": {
+      "permissions": ["CAMERA"]
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow QR Lab Issue Reporter to scan workstation QR codes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow attaching an optional photo of a computer error screen."
+        }
+      ]
+    ]
+  }
+}
