@@ -14,6 +14,7 @@ const ISSUE_CATEGORIES = [
   'Other',
 ];
 
+const FORM_TYPES = ['Concern', 'Report'];
 const TICKET_STATUSES = ['Open', 'In Progress', 'Resolved'];
 
 function escapeCsvCell(value) {
@@ -27,18 +28,20 @@ function escapeCsvCell(value) {
 // GET /api/tickets
 router.get('/', async (req, res, next) => {
   try {
-    const { status, workstationId, labRoom, category } = req.query;
+    const { status, workstationId, labRoom, category, formType } = req.query;
     const allTickets = await repo.getAllTickets();
-    const filtered = await repo.getAllTickets({ status, workstationId, labRoom, category });
+    const filtered = await repo.getAllTickets({ status, workstationId, labRoom, category, formType });
 
     const summary = {
       total: allTickets.length,
       open: allTickets.filter((t) => t.status === 'Open').length,
       inProgress: allTickets.filter((t) => t.status === 'In Progress').length,
       resolved: allTickets.filter((t) => t.status === 'Resolved').length,
+      concerns: allTickets.filter((t) => t.formType === 'Concern').length,
+      reports: allTickets.filter((t) => t.formType === 'Report').length,
     };
 
-    res.json({ tickets: filtered, summary, categories: ISSUE_CATEGORIES });
+    res.json({ tickets: filtered, summary, categories: ISSUE_CATEGORIES, formTypes: FORM_TYPES });
   } catch (err) {
     next(err);
   }
@@ -54,6 +57,7 @@ router.get('/export/csv', async (req, res, next) => {
 
     const headers = [
       'Ticket ID',
+      'Form Type',
       'Workstation ID',
       'Laboratory',
       'Issue Category',
@@ -69,6 +73,7 @@ router.get('/export/csv', async (req, res, next) => {
     const rows = tickets.map((t) =>
       [
         t.id,
+        t.formType || 'Report',
         t.workstationId,
         t.labRoom,
         t.category,
@@ -100,6 +105,7 @@ router.post('/', async (req, res, next) => {
   try {
     const {
       qrToken,
+      formType = 'Report',
       category,
       description = '',
       reporterName = 'Anonymous Student',
@@ -126,7 +132,10 @@ router.post('/', async (req, res, next) => {
       });
     }
 
-    // 3. Validate issue category
+    // 3. Validate formType and issue category
+    if (!FORM_TYPES.includes(formType)) {
+      return res.status(400).json({ error: 'Form type must be either "Concern" or "Report".' });
+    }
     if (!category || typeof category !== 'string' || !category.trim()) {
       return res.status(400).json({ error: 'Please select an issue category.' });
     }
@@ -145,6 +154,7 @@ router.post('/', async (req, res, next) => {
     const ticket = await repo.createTicket({
       workstationId: workstation.id,
       labRoom: workstation.labRoom,
+      formType,
       category: category.trim(),
       description: String(description || '').trim(),
       reporterName: String(reporterName || 'Anonymous Student').trim() || 'Anonymous Student',

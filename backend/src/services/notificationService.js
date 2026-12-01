@@ -28,7 +28,8 @@ function getMailTransporter() {
  * 3. Email (Nodemailer SMTP) if SMTP_* and NOTIFY_EMAIL_TO are configured
  */
 async function dispatchNewTicketAlert(ticket) {
-  const summaryMessage = `[${ticket.workstationId} | ${ticket.labRoom}] ${ticket.category}: ${
+  const typeTag = ticket.formType === 'Concern' ? 'CONCERN' : 'REPORT';
+  const summaryMessage = `[${typeTag} | ${ticket.workstationId} | ${ticket.labRoom}] ${ticket.category}: ${
     ticket.description || 'No additional notes provided'
   }`;
 
@@ -79,6 +80,7 @@ async function dispatchNewTicketAlert(ticket) {
     ticketId: ticket.id,
     workstationId: ticket.workstationId,
     labRoom: ticket.labRoom,
+    formType: ticket.formType || 'Report',
     category: ticket.category,
     message: summaryMessage,
     channels,

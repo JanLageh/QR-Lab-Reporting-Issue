@@ -97,6 +97,24 @@ export function AlertsScreen({
             </View>
             <Text style={styles.msg}>{n.message}</Text>
             <View style={styles.channelRow}>
+              <View
+                style={[
+                  styles.channelPill,
+                  {
+                    backgroundColor:
+                      n.formType === 'Concern' ? COLORS.warningLight : COLORS.dangerLight,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.channelText,
+                    { color: n.formType === 'Concern' ? COLORS.warning : COLORS.danger },
+                  ]}
+                >
+                  {(n.formType || 'Report').toUpperCase()}
+                </Text>
+              </View>
               {(n.channels || ['in-app']).map((ch) => (
                 <View key={ch} style={styles.channelPill}>
                   <Text style={styles.channelText}>{ch.toUpperCase()}</Text>

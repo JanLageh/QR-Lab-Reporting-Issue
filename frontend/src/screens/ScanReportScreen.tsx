@@ -16,7 +16,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../services/api';
 import { COLORS } from '../theme/colors';
-import { ISSUE_CATEGORIES, Ticket, VerifyResponse, Workstation } from '../types';
+import {
+  CONCERN_CATEGORIES,
+  FormType,
+  REPORT_CATEGORIES,
+  Ticket,
+  VerifyResponse,
+  Workstation,
+} from '../types';
 
 interface Props {
   initialToken?: string | null;
@@ -33,8 +40,9 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
   const [verifiedData, setVerifiedData] = useState<VerifyResponse | null>(null);
   const [sampleWorkstations, setSampleWorkstations] = useState<Workstation[]>([]);
 
-  // Issue form state
-  const [category, setCategory] = useState<string>(ISSUE_CATEGORIES[0]);
+  // Student form state: Concern vs Report
+  const [formType, setFormType] = useState<FormType>('Concern');
+  const [category, setCategory] = useState<string>(CONCERN_CATEGORIES[0]);
   const [description, setDescription] = useState('');
   const [reporterName, setReporterName] = useState('');
   const [studentId, setStudentId] = useState('');
@@ -43,10 +51,12 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
   const [submitting, setSubmitting] = useState(false);
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
 
+  const activeCategories = formType === 'Concern' ? CONCERN_CATEGORIES : REPORT_CATEGORIES;
+
   useEffect(() => {
     api
       .getWorkstations()
-      .then((res) => setSampleWorkstations(res.workstations.slice(0, 3)))
+      .then((res) => setSampleWorkstations(res.workstations.slice(0, 4)))
       .catch(() => {});
   }, []);
 
@@ -56,6 +66,11 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
       onClearInitialToken?.();
     }
   }, [initialToken]);
+
+  function handleSelectFormType(type: FormType) {
+    setFormType(type);
+    setCategory(type === 'Concern' ? CONCERN_CATEGORIES[0] : REPORT_CATEGORIES[0]);
+  }
 
   async function handleVerifyToken(rawToken: string) {
     if (!rawToken.trim()) return;
@@ -116,7 +131,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
     if (verifiedData.hasActiveTicket && !allowDuplicate) {
       Alert.alert(
         'Active Ticket Already Exists',
-        `This workstation already has an open ticket (${verifiedData.activeTicket?.category}). Check "Submit anyway" if you are reporting a different issue.`
+        `This workstation already has an active ${verifiedData.activeTicket?.formType || 'ticket'} (${verifiedData.activeTicket?.category}). Check "Submit anyway" if you are reporting a different issue.`
       );
       return;
     }
@@ -125,6 +140,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
     try {
       const res = await api.submitTicket({
         qrToken: verifiedData.token,
+        formType,
         category,
         description,
         reporterName: reporterName || 'Anonymous Student',
@@ -137,7 +153,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
       setPhotoBase64(null);
       onTicketSubmitted?.();
     } catch (err: any) {
-      Alert.alert('Submission Failed', err.message || 'Could not submit issue report.');
+      Alert.alert('Submission Failed', err.message || 'Could not submit form.');
     } finally {
       setSubmitting(false);
     }
@@ -151,14 +167,14 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
     setDescription('');
     setPhotoBase64(null);
     setAllowDuplicate(false);
+    handleSelectFormType('Concern');
   }
 
-  // Camera Scanner Full View
   if (cameraOpen) {
     return (
       <View style={styles.cameraContainer}>
         <CameraView
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
           onBarcodeScanned={({ data }) => {
@@ -177,19 +193,25 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
     );
   }
 
-  // Success Confirmation View
   if (submittedTicket) {
+    const isReport = submittedTicket.formType === 'Report';
     return (
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.successCard}>
           <View style={styles.successIconWrap}>
             <Ionicons name="checkmark-circle" size={64} color={COLORS.success} />
           </View>
-          <Text style={styles.successTitle}>Issue Reported!</Text>
+          <Text style={styles.successTitle}>{submittedTicket.formType} Sent to IT Staff!</Text>
           <Text style={styles.successSub}>
-            IT support staff have been notified immediately and your ticket is live on the Admin Dashboard.
+            Your {submittedTicket.formType.toLowerCase()} has been delivered to the IT Staff account and logged on their dashboard.
           </Text>
           <View style={styles.ticketSummaryBox}>
+            <Text style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Form Type: </Text>
+              <Text style={{ fontWeight: '800', color: isReport ? COLORS.danger : COLORS.warning }}>
+                {submittedTicket.formType}
+              </Text>
+            </Text>
             <Text style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Ticket ID: </Text>
               {submittedTicket.id}
@@ -199,7 +221,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
               {submittedTicket.workstationId} ({submittedTicket.labRoom})
             </Text>
             <Text style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Category: </Text>
+              <Text style={styles.summaryLabel}>Issue: </Text>
               {submittedTicket.category}
             </Text>
             <Text style={styles.summaryRow}>
@@ -218,17 +240,16 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      {/* Step 1: Scan or Verify QR */}
       {!verifiedData && (
         <>
           <View style={styles.heroCard}>
             <View style={styles.heroBadge}>
-              <Ionicons name="shield-checkmark" size={14} color={COLORS.primary} />
-              <Text style={styles.heroBadgeText}>ZERO-LOGIN • VERIFIED QR PORTAL</Text>
+              <Ionicons name="school" size={14} color={COLORS.primary} />
+              <Text style={styles.heroBadgeText}>STUDENT PORTAL • NO LOGIN REQUIRED</Text>
             </View>
-            <Text style={styles.heroTitle}>Report a Lab PC Issue in Under 15s</Text>
+            <Text style={styles.heroTitle}>Scan Lab PC QR Code</Text>
             <Text style={styles.heroDesc}>
-              Scan the signed QR sticker affixed to the monitor or tower to automatically lock in your exact lab room and workstation ID.
+              Scan the QR sticker on your computer monitor or tower to send a Concern or Report directly to IT Staff.
             </Text>
 
             <TouchableOpacity style={styles.scanBigBtn} onPress={handleOpenCamera}>
@@ -237,7 +258,6 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
             </TouchableOpacity>
           </View>
 
-          {/* Manual / Paste QR URL */}
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Or Paste QR URL / Signed Token</Text>
             <View style={styles.inputRow}>
@@ -263,11 +283,10 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
             </View>
           </View>
 
-          {/* Demo Helper Strip (for Proposal Section 13 demonstration) */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Quick Demo & Security Test</Text>
+            <Text style={styles.sectionTitle}>Quick Demo Scan (Mock Workstations)</Text>
             <Text style={styles.helperText}>
-              Test signed workstation tokens or simulate a tampered QR code to verify cryptographic rejection:
+              Tap a lab computer to simulate scanning its QR code, or test a tampered QR token:
             </Text>
             <View style={styles.chipWrap}>
               {sampleWorkstations.map((ws) => (
@@ -290,7 +309,6 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
             </View>
           </View>
 
-          {/* Tampered / Invalid QR Alert */}
           {verifyError && (
             <View style={styles.errorBanner}>
               <Ionicons name="close-circle" size={24} color={COLORS.danger} />
@@ -303,14 +321,13 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
         </>
       )}
 
-      {/* Step 2: Pre-filled & Locked Reporting Form */}
       {verifiedData?.workstation && (
         <>
           <View style={styles.lockedCard}>
             <View style={styles.lockedHeader}>
               <View style={styles.verifiedPill}>
                 <Ionicons name="lock-closed" size={13} color={COLORS.success} />
-                <Text style={styles.verifiedPillText}>VERIFIED & LOCKED WORKSTATION</Text>
+                <Text style={styles.verifiedPillText}>VERIFIED &amp; LOCKED WORKSTATION</Text>
               </View>
               <TouchableOpacity onPress={handleReset}>
                 <Text style={styles.changeLink}>Rescan</Text>
@@ -324,15 +341,14 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
             <Text style={styles.lockedToken}>Token: {verifiedData.token}</Text>
           </View>
 
-          {/* Duplicate Ticket Warning */}
           {verifiedData.hasActiveTicket && verifiedData.activeTicket && (
             <View style={styles.warningBanner}>
               <Ionicons name="alert-circle" size={24} color={COLORS.warning} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.warningTitle}>Active Ticket Already Exists</Text>
+                <Text style={styles.warningTitle}>Active {verifiedData.activeTicket.formType} Already Exists</Text>
                 <Text style={styles.warningText}>
                   {verifiedData.activeTicket.id} ({verifiedData.activeTicket.status}):{' '}
-                  {verifiedData.activeTicket.category} — "{verifiedData.activeTicket.description || 'No notes'}"
+                  {verifiedData.activeTicket.category} — &quot;{verifiedData.activeTicket.description || 'No notes'}&quot;
                 </Text>
                 <TouchableOpacity
                   style={styles.checkboxRow}
@@ -349,16 +365,82 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
             </View>
           )}
 
-          {/* Issue Category Selection */}
+          {/* Step 1: Concern vs Report selector */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>1. Select Issue Category</Text>
+            <Text style={styles.sectionTitle}>1. What kind of form are you writing?</Text>
+            <View style={styles.formTypeRow}>
+              <TouchableOpacity
+                style={[
+                  styles.formTypeCard,
+                  formType === 'Concern' && styles.formTypeConcernActive,
+                ]}
+                onPress={() => handleSelectFormType('Concern')}
+              >
+                <View style={styles.formTypeHeader}>
+                  <Ionicons
+                    name="help-circle"
+                    size={20}
+                    color={formType === 'Concern' ? COLORS.warning : COLORS.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.formTypeTitle,
+                      formType === 'Concern' && { color: '#92400E' },
+                    ]}
+                  >
+                    Concern
+                  </Text>
+                </View>
+                <Text style={styles.formTypeDesc}>
+                  Intermittent or minor issues (e.g., mouse sometimes stops moving, PC randomly shutting down)
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.formTypeCard,
+                  formType === 'Report' && styles.formTypeReportActive,
+                ]}
+                onPress={() => handleSelectFormType('Report')}
+              >
+                <View style={styles.formTypeHeader}>
+                  <Ionicons
+                    name="alert-circle"
+                    size={20}
+                    color={formType === 'Report' ? COLORS.danger : COLORS.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.formTypeTitle,
+                      formType === 'Report' && { color: '#991B1B' },
+                    ]}
+                  >
+                    Report
+                  </Text>
+                </View>
+                <Text style={styles.formTypeDesc}>
+                  Critical or missing hardware (e.g., mouse is missing, computer not turning on)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Step 2: Tailored Category */}
+            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>
+              2. Select {formType} Category
+            </Text>
             <View style={styles.chipWrap}>
-              {ISSUE_CATEGORIES.map((cat) => {
+              {activeCategories.map((cat) => {
                 const selected = category === cat;
                 return (
                   <TouchableOpacity
                     key={cat}
-                    style={[styles.catChip, selected && styles.catChipSelected]}
+                    style={[
+                      styles.catChip,
+                      selected &&
+                        (formType === 'Report'
+                          ? { backgroundColor: COLORS.danger, borderColor: COLORS.danger }
+                          : { backgroundColor: COLORS.warning, borderColor: COLORS.warning }),
+                    ]}
                     onPress={() => setCategory(cat)}
                   >
                     <Text style={[styles.catChipText, selected && styles.catChipTextSelected]}>{cat}</Text>
@@ -367,12 +449,17 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
               })}
             </View>
 
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>2. Issue Details (Optional)</Text>
+            {/* Step 3: Details */}
+            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>3. Describe the {formType}</Text>
             <TextInput
               style={styles.textArea}
               value={description}
               onChangeText={setDescription}
-              placeholder="Briefly describe what happened (e.g., No signal on monitor, keyboard spacebar stuck)..."
+              placeholder={
+                formType === 'Concern'
+                  ? 'e.g., The mouse stops moving every few minutes, or the PC randomly shuts down...'
+                  : 'e.g., The mouse is missing from the desk, or the computer will not turn on...'
+              }
               placeholderTextColor={COLORS.textMuted}
               multiline
               numberOfLines={3}
@@ -401,12 +488,11 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
               </View>
             </View>
 
-            {/* Optional Photo Attachment */}
             <View style={styles.photoRow}>
               <TouchableOpacity style={styles.photoBtn} onPress={handlePickPhoto}>
                 <Ionicons name="camera-outline" size={18} color={COLORS.primary} />
                 <Text style={styles.photoBtnText}>
-                  {photoBase64 ? 'Change Photo' : 'Attach Error Photo (Optional)'}
+                  {photoBase64 ? 'Change Photo' : 'Attach Photo (Optional)'}
                 </Text>
               </TouchableOpacity>
               {photoBase64 && (
@@ -420,6 +506,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
             <TouchableOpacity
               style={[
                 styles.primaryBtn,
+                formType === 'Report' ? { backgroundColor: COLORS.danger } : { backgroundColor: COLORS.primary },
                 (submitting || (verifiedData.hasActiveTicket && !allowDuplicate)) && styles.btnDisabled,
               ]}
               onPress={handleSubmit}
@@ -430,7 +517,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
               ) : (
                 <>
                   <Ionicons name="send" size={18} color="#fff" />
-                  <Text style={styles.primaryBtnText}>Submit Issue Report</Text>
+                  <Text style={styles.primaryBtnText}>Send {formType} to IT Staff</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -561,6 +648,27 @@ const styles = StyleSheet.create({
   warningText: { fontSize: 13, color: '#78350F', lineHeight: 18 },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   checkboxLabel: { fontSize: 13, fontWeight: '700', color: '#92400E' },
+  formTypeRow: { flexDirection: 'row', gap: 10 },
+  formTypeCard: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 12,
+    backgroundColor: COLORS.surfaceMuted,
+    gap: 6,
+  },
+  formTypeConcernActive: {
+    borderColor: COLORS.warning,
+    backgroundColor: COLORS.warningLight,
+  },
+  formTypeReportActive: {
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerLight,
+  },
+  formTypeHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  formTypeTitle: { fontSize: 15, fontWeight: '900', color: COLORS.text },
+  formTypeDesc: { fontSize: 11, color: COLORS.textSecondary, lineHeight: 15 },
   catChip: {
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -569,7 +677,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     backgroundColor: COLORS.surfaceMuted,
   },
-  catChipSelected: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   catChipText: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   catChipTextSelected: { color: '#fff' },
   textArea: {

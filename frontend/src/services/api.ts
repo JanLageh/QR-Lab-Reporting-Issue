@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 import {
+  FormType,
+  StaffAccount,
   StaffNotification,
   Ticket,
   TicketStatus,
@@ -8,6 +10,7 @@ import {
   Workstation,
   WorkstationStatus,
 } from '../types';
+import { mockBackend } from './mockBackend';
 
 function getDefaultBaseUrl(): string {
   if (Platform.OS === 'android') {
@@ -17,6 +20,7 @@ function getDefaultBaseUrl(): string {
 }
 
 let apiBaseUrl = getDefaultBaseUrl();
+let useMockData = true;
 
 export function getApiBaseUrl(): string {
   return apiBaseUrl;
@@ -24,6 +28,14 @@ export function getApiBaseUrl(): string {
 
 export function setApiBaseUrl(url: string): void {
   apiBaseUrl = url.trim().replace(/\/+$/, '') || getDefaultBaseUrl();
+}
+
+export function isMockMode(): boolean {
+  return useMockData;
+}
+
+export function setMockMode(enabled: boolean): void {
+  useMockData = enabled;
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -52,9 +64,15 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   health: () =>
-    request<{ status: string; databaseMode: string; timestamp: string }>('/api/health'),
+    useMockData
+      ? mockBackend.health()
+      : request<{ status: string; databaseMode: string; timestamp: string }>('/api/health'),
+
+  loginStaff: (email: string, password: string): Promise<StaffAccount> =>
+    mockBackend.loginStaff(email, password),
 
   verifyQrToken: async (token: string): Promise<VerifyResponse> => {
+    if (useMockData) return mockBackend.verifyQrToken(token);
     const response = await fetch(`${apiBaseUrl}/api/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -65,32 +83,45 @@ export const api = {
   },
 
   getWorkstations: () =>
-    request<{ workstations: Workstation[]; count: number }>('/api/workstations'),
+    useMockData
+      ? mockBackend.getWorkstations()
+      : request<{ workstations: Workstation[]; count: number }>('/api/workstations'),
 
   createWorkstation: (payload: { id: string; labRoom: string; specs: string; status?: WorkstationStatus }) =>
-    request<{ workstation: Workstation }>('/api/workstations', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    useMockData
+      ? mockBackend.createWorkstation(payload)
+      : request<{ workstation: Workstation }>('/api/workstations', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
 
   updateWorkstationStatus: (id: string, status: WorkstationStatus) =>
-    request<{ workstation: Workstation }>(`/api/workstations/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    }),
+    useMockData
+      ? mockBackend.updateWorkstationStatus(id, status)
+      : request<{ workstation: Workstation }>(`/api/workstations/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status }),
+        }),
 
   deleteWorkstation: (id: string) =>
-    request<{ deleted: boolean }>(`/api/workstations/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
+    useMockData
+      ? mockBackend.deleteWorkstation(id)
+      : request<{ deleted: boolean }>(`/api/workstations/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+        }),
 
-  getTickets: (status?: string) => {
-    const query = status && status !== 'All' ? `?status=${encodeURIComponent(status)}` : '';
-    return request<{ tickets: Ticket[]; summary: TicketSummary }>(`/api/tickets${query}`);
+  getTickets: (status?: string, formType?: string) => {
+    if (useMockData) return mockBackend.getTickets(status, formType);
+    const params = new URLSearchParams();
+    if (status && status !== 'All') params.set('status', status);
+    if (formType && formType !== 'All') params.set('formType', formType);
+    const qs = params.toString();
+    return request<{ tickets: Ticket[]; summary: TicketSummary }>(`/api/tickets${qs ? `?${qs}` : ''}`);
   },
 
   submitTicket: (payload: {
     qrToken: string;
+    formType: FormType;
     category: string;
     description: string;
     reporterName?: string;
@@ -98,25 +129,34 @@ export const api = {
     photoBase64?: string | null;
     allowDuplicate?: boolean;
   }) =>
-    request<{ ticket: Ticket; notification: StaffNotification; message: string }>('/api/tickets', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    useMockData
+      ? mockBackend.submitTicket(payload)
+      : request<{ ticket: Ticket; notification: StaffNotification; message: string }>('/api/tickets', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
 
   updateTicket: (id: string, payload: { status?: TicketStatus; resolutionNotes?: string }) =>
-    request<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
+    useMockData
+      ? mockBackend.updateTicket(id, payload)
+      : request<{ ticket: Ticket }>(`/api/tickets/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        }),
 
   getNotifications: () =>
-    request<{ notifications: StaffNotification[]; unreadCount: number }>('/api/notifications'),
+    useMockData
+      ? mockBackend.getNotifications()
+      : request<{ notifications: StaffNotification[]; unreadCount: number }>('/api/notifications'),
 
   markNotificationRead: (id: string) =>
-    request<{ notification: StaffNotification }>(`/api/notifications/${encodeURIComponent(id)}/read`, {
-      method: 'PATCH',
-    }),
+    useMockData
+      ? mockBackend.markNotificationRead(id)
+      : request<{ notification: StaffNotification }>(`/api/notifications/${encodeURIComponent(id)}/read`, {
+          method: 'PATCH',
+        }),
 
+  getMockCsvString: () => mockBackend.buildCsvString(),
   getCsvExportUrl: () => `${apiBaseUrl}/api/tickets/export/csv`,
   getPrintSheetUrl: () => `${apiBaseUrl}/api/workstations/qr/print-sheet`,
 };

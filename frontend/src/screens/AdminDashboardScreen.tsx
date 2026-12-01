@@ -15,9 +15,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../services/api';
 import { COLORS } from '../theme/colors';
-import { Ticket, TicketStatus, TicketSummary } from '../types';
+import { FormType, Ticket, TicketStatus, TicketSummary } from '../types';
 
 const STATUS_FILTERS: Array<'All' | TicketStatus> = ['All', 'Open', 'In Progress', 'Resolved'];
+const TYPE_FILTERS: Array<'All' | FormType> = ['All', 'Report', 'Concern'];
 
 function statusBadgeColors(status: TicketStatus) {
   switch (status) {
@@ -32,8 +33,16 @@ function statusBadgeColors(status: TicketStatus) {
 
 export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: number }) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [summary, setSummary] = useState<TicketSummary>({ total: 0, open: 0, inProgress: 0, resolved: 0 });
+  const [summary, setSummary] = useState<TicketSummary>({
+    total: 0,
+    open: 0,
+    inProgress: 0,
+    resolved: 0,
+    concerns: 0,
+    reports: 0,
+  });
   const [filter, setFilter] = useState<'All' | TicketStatus>('All');
+  const [typeFilter, setTypeFilter] = useState<'All' | FormType>('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,7 +55,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
 
   const loadTickets = useCallback(async () => {
     try {
-      const res = await api.getTickets(filter);
+      const res = await api.getTickets(filter, typeFilter);
       setTickets(res.tickets);
       setSummary(res.summary);
     } catch (err: any) {
@@ -55,7 +64,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
       setLoading(false);
       setRefreshing(false);
     }
-  }, [filter]);
+  }, [filter, typeFilter]);
 
   useEffect(() => {
     loadTickets();
@@ -152,7 +161,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
           </TouchableOpacity>
         </View>
 
-        {/* Filter Pills */}
+        {/* Filter Pills: Status & Form Type */}
         <View style={styles.filterRow}>
           {STATUS_FILTERS.map((st) => (
             <TouchableOpacity
@@ -161,6 +170,32 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
               onPress={() => setFilter(st)}
             >
               <Text style={[styles.filterText, filter === st && styles.filterTextActive]}>{st}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.filterRow}>
+          {TYPE_FILTERS.map((ft) => (
+            <TouchableOpacity
+              key={ft}
+              style={[
+                styles.filterPill,
+                typeFilter === ft &&
+                  (ft === 'Report'
+                    ? { backgroundColor: COLORS.danger, borderColor: COLORS.danger }
+                    : ft === 'Concern'
+                    ? { backgroundColor: COLORS.warning, borderColor: COLORS.warning }
+                    : styles.filterPillActive),
+              ]}
+              onPress={() => setTypeFilter(ft)}
+            >
+              <Text style={[styles.filterText, typeFilter === ft && styles.filterTextActive]}>
+                {ft === 'All'
+                  ? `All Types (${summary.total})`
+                  : ft === 'Report'
+                  ? `Reports (${summary.reports})`
+                  : `Concerns (${summary.concerns})`}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -179,9 +214,29 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
             return (
               <View key={ticket.id} style={styles.ticketCard}>
                 <View style={styles.ticketTop}>
-                  <View style={styles.wsBadge}>
-                    <Ionicons name="desktop" size={13} color={COLORS.primary} />
-                    <Text style={styles.wsBadgeText}>{ticket.workstationId}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={styles.wsBadge}>
+                      <Ionicons name="desktop" size={13} color={COLORS.primary} />
+                      <Text style={styles.wsBadgeText}>{ticket.workstationId}</Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        {
+                          backgroundColor:
+                            ticket.formType === 'Concern' ? COLORS.warningLight : COLORS.dangerLight,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          { color: ticket.formType === 'Concern' ? COLORS.warning : COLORS.danger },
+                        ]}
+                      >
+                        {(ticket.formType || 'Report').toUpperCase()}
+                      </Text>
+                    </View>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
                     <Text style={[styles.statusBadgeText, { color: badge.text }]}>{ticket.status}</Text>

@@ -11,25 +11,31 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
-import { api, getApiBaseUrl, setApiBaseUrl } from './src/services/api';
+import { api, getApiBaseUrl, isMockMode, setApiBaseUrl, setMockMode } from './src/services/api';
 import { COLORS } from './src/theme/colors';
+import { StaffAccount, UserRole } from './src/types';
+import { PortalSelectScreen } from './src/screens/PortalSelectScreen';
 import { ScanReportScreen } from './src/screens/ScanReportScreen';
 import { AdminDashboardScreen } from './src/screens/AdminDashboardScreen';
 import { WorkstationsScreen } from './src/screens/WorkstationsScreen';
 import { AlertsScreen } from './src/screens/AlertsScreen';
 
-type TabKey = 'scan' | 'dashboard' | 'workstations' | 'alerts';
+type StaffTabKey = 'dashboard' | 'workstations' | 'alerts';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('scan');
+  const [role, setRole] = useState<UserRole | null>(null);
+  const [staffAccount, setStaffAccount] = useState<StaffAccount | null>(null);
+  const [staffTab, setStaffTab] = useState<StaffTabKey>('dashboard');
+
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [dbMode, setDbMode] = useState<string>('connecting...');
 
-  // Backend URL Settings modal (handy when testing on a real phone over LAN)
+  // Data source settings modal
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [urlInput, setUrlInput] = useState(getApiBaseUrl());
+  const [mockEnabled, setMockEnabled] = useState(isMockMode());
 
   const checkHealth = () => {
     api
@@ -45,11 +51,11 @@ export default function App() {
       .then((res) => setUnreadCount(res.unreadCount))
       .catch(() => {});
 
-    // Handle deep links like qrlab://r/QRLAB:LAB1-PC01:8c4e19
+    // Handle deep links like qrlab://r/QRLAB:LAB1-PC01:8c4e19 -> jump straight to Student Side
     const handleUrl = (url: string | null) => {
       if (url && url.includes('QRLAB:')) {
         setPendingToken(url);
-        setActiveTab('scan');
+        setRole('student');
       }
     };
     Linking.getInitialURL().then(handleUrl);
@@ -58,10 +64,16 @@ export default function App() {
   }, []);
 
   function handleSaveServerUrl() {
+    setMockMode(mockEnabled);
     setApiBaseUrl(urlInput);
     setSettingsOpen(false);
     checkHealth();
     setRefreshTrigger((n) => n + 1);
+  }
+
+  function handleSwitchRole() {
+    setRole(null);
+    setStaffAccount(null);
   }
 
   return (
@@ -70,20 +82,55 @@ export default function App() {
 
       {/* App Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>QR Lab Issue Reporter</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.headerTitle}>
+            {role === 'student'
+              ? 'Student Portal'
+              : role === 'staff'
+              ? 'IT Staff Portal'
+              : 'QR Lab Issue System'}
+          </Text>
           <Text style={styles.headerSub}>
-            Backend: {dbMode === 'offline' ? 'Disconnected' : `Online (${dbMode})`}
+            {role === 'staff' && staffAccount
+              ? `${staffAccount.name} (${staffAccount.email}) • ${dbMode}`
+              : `Mode: ${dbMode === 'offline' ? 'Disconnected' : dbMode}`}
           </Text>
         </View>
-        <TouchableOpacity style={styles.settingsBtn} onPress={() => setSettingsOpen(true)}>
-          <Ionicons name="server-outline" size={18} color={COLORS.primary} />
-        </TouchableOpacity>
+
+        <View style={styles.headerActions}>
+          {role && (
+            <TouchableOpacity style={styles.switchBtn} onPress={handleSwitchRole}>
+              <Ionicons
+                name={role === 'staff' ? 'log-out-outline' : 'swap-horizontal-outline'}
+                size={15}
+                color={COLORS.primary}
+              />
+              <Text style={styles.switchBtnText}>
+                {role === 'staff' ? 'Sign Out' : 'Switch Role'}
+              </Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity style={styles.settingsBtn} onPress={() => setSettingsOpen(true)}>
+            <Ionicons name="server-outline" size={18} color={COLORS.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Active Screen */}
+      {/* Main Content */}
       <View style={styles.content}>
-        {activeTab === 'scan' && (
+        {!role && (
+          <PortalSelectScreen
+            onSelectStudent={() => setRole('student')}
+            onStaffLoggedIn={(account) => {
+              setStaffAccount(account);
+              setRole('staff');
+              setStaffTab('dashboard');
+            }}
+          />
+        )}
+
+        {/* Student Side: Only QR Scan & Concern/Report Form */}
+        {role === 'student' && (
           <ScanReportScreen
             initialToken={pendingToken}
             onClearInitialToken={() => setPendingToken(null)}
@@ -93,73 +140,107 @@ export default function App() {
             }}
           />
         )}
-        {activeTab === 'dashboard' && <AdminDashboardScreen refreshTrigger={refreshTrigger} />}
-        {activeTab === 'workstations' && (
-          <WorkstationsScreen
-            refreshTrigger={refreshTrigger}
-            onTestScanWorkstation={(qrUrl) => {
-              setPendingToken(qrUrl);
-              setActiveTab('scan');
-            }}
+
+        {/* IT Staff Side: Dashboard, Lab PCs, Alerts */}
+        {role === 'staff' && (
+          <>
+            {staffTab === 'dashboard' && <AdminDashboardScreen refreshTrigger={refreshTrigger} />}
+            {staffTab === 'workstations' && (
+              <WorkstationsScreen
+                refreshTrigger={refreshTrigger}
+                onTestScanWorkstation={(qrUrl) => {
+                  setPendingToken(qrUrl);
+                  setRole('student');
+                }}
+              />
+            )}
+            {staffTab === 'alerts' && (
+              <AlertsScreen refreshTrigger={refreshTrigger} onUnreadChange={setUnreadCount} />
+            )}
+          </>
+        )}
+      </View>
+
+      {/* Bottom Tab Navigation (IT Staff Side Only) */}
+      {role === 'staff' && (
+        <View style={styles.tabBar}>
+          <TabButton
+            icon="clipboard-outline"
+            label="Dashboard"
+            active={staffTab === 'dashboard'}
+            onPress={() => setStaffTab('dashboard')}
           />
-        )}
-        {activeTab === 'alerts' && (
-          <AlertsScreen refreshTrigger={refreshTrigger} onUnreadChange={setUnreadCount} />
-        )}
-      </View>
+          <TabButton
+            icon="desktop-outline"
+            label="Lab PCs"
+            active={staffTab === 'workstations'}
+            onPress={() => setStaffTab('workstations')}
+          />
+          <TabButton
+            icon="notifications-outline"
+            label="Alerts"
+            badge={unreadCount}
+            active={staffTab === 'alerts'}
+            onPress={() => setStaffTab('alerts')}
+          />
+        </View>
+      )}
 
-      {/* Bottom Tab Navigation */}
-      <View style={styles.tabBar}>
-        <TabButton
-          icon="qr-code-outline"
-          label="Scan & Report"
-          active={activeTab === 'scan'}
-          onPress={() => setActiveTab('scan')}
-        />
-        <TabButton
-          icon="clipboard-outline"
-          label="Dashboard"
-          active={activeTab === 'dashboard'}
-          onPress={() => setActiveTab('dashboard')}
-        />
-        <TabButton
-          icon="desktop-outline"
-          label="Lab PCs"
-          active={activeTab === 'workstations'}
-          onPress={() => setActiveTab('workstations')}
-        />
-        <TabButton
-          icon="notifications-outline"
-          label="Alerts"
-          badge={unreadCount}
-          active={activeTab === 'alerts'}
-          onPress={() => setActiveTab('alerts')}
-        />
-      </View>
-
-      {/* Server URL Settings Modal */}
+      {/* Data Source Settings Modal */}
       <Modal visible={settingsOpen} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Express Backend URL</Text>
-            <Text style={styles.modalHint}>
-              When testing on a physical phone via Expo Go, enter your computer&apos;s local Wi-Fi IP (e.g.
-              http://192.168.1.15:4000).
-            </Text>
-            <TextInput
-              style={styles.input}
-              value={urlInput}
-              onChangeText={setUrlInput}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="http://localhost:4000"
-            />
+            <Text style={styles.modalTitle}>Data Source Settings</Text>
+            <TouchableOpacity
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: mockEnabled ? COLORS.primaryLight : COLORS.surfaceMuted,
+                padding: 12,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: mockEnabled ? COLORS.primary : COLORS.border,
+              }}
+              onPress={() => setMockEnabled((prev) => !prev)}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '800', color: COLORS.text, fontSize: 13 }}>
+                  Use Built-in Mock Data
+                </Text>
+                <Text style={{ fontSize: 11, color: COLORS.textSecondary, marginTop: 2 }}>
+                  Run everything offline with pre-loaded sample labs, concerns, reports, and alerts
+                </Text>
+              </View>
+              <Ionicons
+                name={mockEnabled ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={mockEnabled ? COLORS.primary : COLORS.textMuted}
+              />
+            </TouchableOpacity>
+
+            {!mockEnabled && (
+              <>
+                <Text style={styles.modalHint}>
+                  Express Backend URL — when testing on a physical phone via Expo Go, enter your computer&apos;s
+                  local Wi-Fi IP (e.g. http://192.168.1.15:4000).
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={urlInput}
+                  onChangeText={setUrlInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="http://localhost:4000"
+                />
+              </>
+            )}
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setSettingsOpen(false)}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.saveBtn} onPress={handleSaveServerUrl}>
-                <Text style={styles.saveBtnText}>Connect</Text>
+                <Text style={styles.saveBtnText}>Apply</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -208,9 +289,21 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+    gap: 8,
   },
   headerTitle: { fontSize: 18, fontWeight: '900', color: COLORS.text },
   headerSub: { fontSize: 11, color: COLORS.textSecondary, marginTop: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  switchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: COLORS.primaryLight,
+  },
+  switchBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
   settingsBtn: {
     padding: 8,
     borderRadius: 10,

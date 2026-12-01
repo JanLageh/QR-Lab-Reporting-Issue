@@ -1,5 +1,13 @@
 export type WorkstationStatus = 'Operational' | 'Reported Issue' | 'Out of Service';
 export type TicketStatus = 'Open' | 'In Progress' | 'Resolved';
+export type FormType = 'Concern' | 'Report';
+export type UserRole = 'student' | 'staff';
+
+export interface StaffAccount {
+  email: string;
+  name: string;
+  roleTitle: string;
+}
 
 export interface Workstation {
   id: string;
@@ -16,6 +24,7 @@ export interface Ticket {
   id: string;
   workstationId: string;
   labRoom: string;
+  formType: FormType;
   category: string;
   description: string;
   reporterName: string;
@@ -33,6 +42,8 @@ export interface TicketSummary {
   open: number;
   inProgress: number;
   resolved: number;
+  concerns: number;
+  reports: number;
 }
 
 export interface VerifyResponse {
@@ -50,6 +61,7 @@ export interface StaffNotification {
   ticketId: string;
   workstationId: string;
   labRoom: string;
+  formType: FormType;
   category: string;
   message: string;
   channels: string[];
@@ -58,12 +70,24 @@ export interface StaffNotification {
   createdAt: string;
 }
 
-export const ISSUE_CATEGORIES = [
-  'Network / No Internet',
-  'Keyboard / Mouse',
-  'Display / Monitor',
-  'Software / OS Error',
-  'Power Issue',
-  'Audio / Peripherals',
-  'Other',
+export const CONCERN_CATEGORIES = [
+  'Mouse / Keyboard Sometimes Stops',
+  'Computer Randomly Shutting Down',
+  'Slow / Freezing Performance',
+  'Intermittent Internet / Wi-Fi',
+  'Software / App Crashing',
+  'Display Flickering',
+  'Other Concern',
 ] as const;
+
+export const REPORT_CATEGORIES = [
+  'Missing Mouse / Keyboard',
+  'Computer Not Turning On',
+  'No Display / Broken Monitor',
+  'No Internet / Missing Cable',
+  'Damaged Hardware / Port',
+  'OS Won\'t Boot / Blue Screen',
+  'Other Report',
+] as const;
+
+export const ISSUE_CATEGORIES = [...CONCERN_CATEGORIES, ...REPORT_CATEGORIES] as const;
