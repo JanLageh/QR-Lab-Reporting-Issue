@@ -60,6 +60,9 @@ export function WorkstationsScreen({
   // View mode: list vs live seat map
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
 
+  // Expanded detail modal when clicking a workstation box
+  const [detailTarget, setDetailTarget] = useState<Workstation | null>(null);
+
   // Manage Status modal
   const [manageTarget, setManageTarget] = useState<Workstation | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -277,7 +280,12 @@ export function WorkstationsScreen({
           workstations.map((ws) => {
             const st = wsStatusColor(ws.status);
             return (
-              <View key={ws.id} style={styles.card}>
+              <TouchableOpacity
+                key={ws.id}
+                style={styles.card}
+                activeOpacity={0.85}
+                onPress={() => setDetailTarget(ws)}
+              >
                 <View style={styles.cardRow}>
                   <View style={{ flex: 1 }}>
                     <View style={styles.idRow}>
@@ -314,11 +322,81 @@ export function WorkstationsScreen({
                     <Text style={styles.qrThumbLabel}>View QR</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })
         )}
       </ScrollView>
+
+      {/* Expanded Workstation Detail Pop-Up Modal */}
+      <Modal visible={Boolean(detailTarget)} transparent animationType="fade" onRequestClose={() => setDetailTarget(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            {detailTarget && (() => {
+              const st = wsStatusColor(detailTarget.status);
+              return (
+                <>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <View style={styles.idRow}>
+                      <Text style={{ fontSize: 22, fontWeight: '900', color: COLORS.text }}>{detailTarget.id}</Text>
+                      <View style={[styles.pill, { backgroundColor: st.bg }]}>
+                        <View style={[styles.dot, { backgroundColor: st.dot }]} />
+                        <Text style={[styles.pillText, { color: st.text }]}>{detailTarget.status}</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity onPress={() => setDetailTarget(null)}>
+                      <Ionicons name="close-circle" size={26} color={COLORS.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.detailBox}>
+                    <Text style={styles.detailLabel}>LABORATORY ROOM</Text>
+                    <Text style={styles.detailValue}>{detailTarget.labRoom}</Text>
+
+                    <Text style={[styles.detailLabel, { marginTop: 10 }]}>HARDWARE SPECIFICATIONS</Text>
+                    <Text style={styles.detailValue}>{detailTarget.specs || 'Not specified'}</Text>
+
+                    <Text style={[styles.detailLabel, { marginTop: 10 }]}>SIGNED QR TOKEN</Text>
+                    <Text style={styles.tokenText}>{detailTarget.qrToken}</Text>
+
+                    <Text style={[styles.detailLabel, { marginTop: 10 }]}>VERIFICATION URL</Text>
+                    <Text style={styles.specs}>{detailTarget.qrUrl}</Text>
+                  </View>
+
+                  <View style={{ alignItems: 'center', marginVertical: 4 }}>
+                    <View style={styles.qrBox}>
+                      <QRCode value={detailTarget.qrUrl} size={140} />
+                    </View>
+                  </View>
+
+                  <View style={styles.modalActions}>
+                    <TouchableOpacity
+                      style={styles.cancelBtn}
+                      onPress={() => {
+                        const ws = detailTarget;
+                        setDetailTarget(null);
+                        setManageTarget(ws);
+                      }}
+                    >
+                      <Text style={styles.cancelBtnText}>Manage Status</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.saveBtn}
+                      onPress={() => {
+                        const url = detailTarget.qrUrl;
+                        setDetailTarget(null);
+                        onTestScanWorkstation(url);
+                      }}
+                    >
+                      <Text style={styles.saveBtnText}>Test Scan</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
 
       {/* Register Workstation Modal */}
       <Modal visible={addOpen} transparent animationType="slide">
@@ -709,4 +787,14 @@ const styles = StyleSheet.create({
   },
   seatId: { fontSize: 13, fontWeight: '900' },
   seatStatus: { fontSize: 10, fontWeight: '700' },
+  detailBox: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginTop: 4,
+  },
+  detailLabel: { fontSize: 10, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 0.6 },
+  detailValue: { fontSize: 14, fontWeight: '600', color: COLORS.text, marginTop: 2 },
 });

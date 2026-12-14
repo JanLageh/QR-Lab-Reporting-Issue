@@ -50,6 +50,9 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Expanded ticket detail modal
+  const [detailTicket, setDetailTicket] = useState<Ticket | null>(null);
+
   // Resolution modal
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [nextStatus, setNextStatus] = useState<TicketStatus>('In Progress');
@@ -244,7 +247,12 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
           filteredTickets.map((ticket) => {
             const badge = statusBadgeColors(ticket.status);
             return (
-              <View key={ticket.id} style={styles.ticketCard}>
+              <TouchableOpacity
+                key={ticket.id}
+                style={styles.ticketCard}
+                activeOpacity={0.85}
+                onPress={() => setDetailTicket(ticket)}
+              >
                 <View style={styles.ticketTop}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <View style={styles.wsBadge}>
@@ -300,11 +308,127 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
                     <Text style={styles.updateBtnText}>Update Status</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
+              </TouchableOpacity>
             );
           })
         )}
       </ScrollView>
+
+      {/* Expanded Ticket Detail Pop-Up Modal */}
+      <Modal
+        visible={Boolean(detailTicket)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDetailTicket(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+            <View style={styles.modalCard}>
+              {detailTicket && (() => {
+                const badge = statusBadgeColors(detailTicket.status);
+                const isConcern = detailTicket.formType === 'Concern';
+                return (
+                  <>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <View style={styles.wsBadge}>
+                          <Ionicons name="desktop" size={13} color={COLORS.primary} />
+                          <Text style={styles.wsBadgeText}>{detailTicket.workstationId}</Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.statusBadge,
+                            { backgroundColor: isConcern ? COLORS.warningLight : COLORS.dangerLight },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusBadgeText,
+                              { color: isConcern ? COLORS.warning : COLORS.danger },
+                            ]}
+                          >
+                            {(detailTicket.formType || 'Report').toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+                          <Text style={[styles.statusBadgeText, { color: badge.text }]}>
+                            {detailTicket.status}
+                          </Text>
+                        </View>
+                      </View>
+                      <TouchableOpacity onPress={() => setDetailTicket(null)}>
+                        <Ionicons name="close-circle" size={26} color={COLORS.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={{ fontSize: 19, fontWeight: '900', color: COLORS.text, marginTop: 4 }}>
+                      {detailTicket.category}
+                    </Text>
+
+                    <View style={styles.detailBox}>
+                      <Text style={styles.detailLabel}>TICKET ID &amp; LAB ROOM</Text>
+                      <Text style={styles.detailValue}>
+                        {detailTicket.id} • {detailTicket.labRoom}
+                      </Text>
+
+                      <Text style={[styles.detailLabel, { marginTop: 10 }]}>DESCRIPTION</Text>
+                      <Text style={styles.detailValue}>
+                        {detailTicket.description || 'No description provided.'}
+                      </Text>
+
+                      <Text style={[styles.detailLabel, { marginTop: 10 }]}>SUBMITTED BY</Text>
+                      <Text style={styles.detailValue}>
+                        {detailTicket.reporterName}
+                        {detailTicket.studentId ? ` (${detailTicket.studentId})` : ''}
+                      </Text>
+
+                      <Text style={[styles.detailLabel, { marginTop: 10 }]}>TIMESTAMPS</Text>
+                      <Text style={styles.detailValue}>
+                        Reported: {new Date(detailTicket.createdAt).toLocaleString()}
+                      </Text>
+                      {detailTicket.resolvedAt && (
+                        <Text style={styles.detailValue}>
+                          Resolved: {new Date(detailTicket.resolvedAt).toLocaleString()}
+                        </Text>
+                      )}
+                    </View>
+
+                    {!!detailTicket.photoBase64 && (
+                      <Image
+                        source={{ uri: detailTicket.photoBase64 }}
+                        style={{ width: '100%', height: 200, borderRadius: 12, marginTop: 4 }}
+                      />
+                    )}
+
+                    {!!detailTicket.resolutionNotes && (
+                      <View style={styles.notesBox}>
+                        <Text style={styles.notesLabel}>Technician Resolution Notes:</Text>
+                        <Text style={styles.notesText}>{detailTicket.resolutionNotes}</Text>
+                      </View>
+                    )}
+
+                    <View style={styles.modalActions}>
+                      <TouchableOpacity style={styles.cancelBtn} onPress={() => setDetailTicket(null)}>
+                        <Text style={styles.cancelBtnText}>Close</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.saveBtn}
+                        onPress={() => {
+                          const t = detailTicket;
+                          setDetailTicket(null);
+                          openUpdateModal(t);
+                        }}
+                      >
+                        <Text style={styles.saveBtnText}>Update Status</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                );
+              })()}
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
 
       {/* Update Ticket Modal */}
       <Modal visible={Boolean(selectedTicket)} transparent animationType="slide">
@@ -500,4 +624,13 @@ const styles = StyleSheet.create({
   cancelBtnText: { fontWeight: '700', color: COLORS.textSecondary },
   saveBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: COLORS.primary, alignItems: 'center' },
   saveBtnText: { fontWeight: '700', color: '#fff' },
+  detailBox: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  detailLabel: { fontSize: 10, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 0.6 },
+  detailValue: { fontSize: 13, fontWeight: '600', color: COLORS.text, marginTop: 2, lineHeight: 19 },
 });
