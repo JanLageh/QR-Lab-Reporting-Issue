@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -13,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../services/api';
+import { api, isMockMode } from '../services/api';
 import { COLORS } from '../theme/colors';
 import { FormType, Ticket, TicketStatus, TicketSummary } from '../types';
 
@@ -95,11 +98,40 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
     }
   }
 
-  function handleExportCsv() {
+  async function handleExportCsv() {
+    if (isMockMode()) {
+      const csv = api.getMockCsvString();
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `lab-maintenance-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+      try {
+        await Share.share({
+          title: 'Lab Maintenance Logs (CSV)',
+          message: csv,
+        });
+      } catch {
+        Alert.alert('CSV Maintenance Log', csv.slice(0, 600));
+      }
+      return;
+    }
     const url = api.getCsvExportUrl();
     Linking.openURL(url).catch(() => {
       Alert.alert('Export CSV', `Open this URL in your browser to download the CSV:\n${url}`);
     });
+  }
+
+  async function handleDeleteSelectedTicket() {
+    if (!selectedTicket) return;
+    await api.deleteTicket(selectedTicket.id);
+    setSelectedTicket(null);
+    await loadTickets();
   }
 
   const filteredTickets = tickets.filter((t) => {
@@ -248,6 +280,12 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
                   {ticket.labRoom} • Reported by {ticket.reporterName}
                 </Text>
                 {!!ticket.description && <Text style={styles.ticketDesc}>{ticket.description}</Text>}
+                {!!ticket.photoBase64 && (
+                  <Image
+                    source={{ uri: ticket.photoBase64 }}
+                    style={{ width: '100%', height: 140, borderRadius: 10, marginTop: 4 }}
+                  />
+                )}
                 {!!ticket.resolutionNotes && (
                   <View style={styles.notesBox}>
                     <Text style={styles.notesLabel}>Technician Notes:</Text>
@@ -300,11 +338,19 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
             />
 
             <View style={styles.modalActions}>
+              {isMockMode() && (
+                <TouchableOpacity
+                  style={[styles.cancelBtn, { borderColor: COLORS.danger, backgroundColor: COLORS.dangerLight }]}
+                  onPress={handleDeleteSelectedTicket}
+                >
+                  <Text style={[styles.cancelBtnText, { color: COLORS.danger }]}>Delete</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedTicket(null)}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.saveBtn} onPress={handleSaveUpdate} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Save Changes</Text>}
+                {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Save</Text>}
               </TouchableOpacity>
             </View>
           </View>

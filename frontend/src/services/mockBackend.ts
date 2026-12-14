@@ -496,6 +496,36 @@ export const mockBackend = {
     return { notification: notificationsStore[idx] };
   },
 
+  markAllNotificationsRead: async () => {
+    notificationsStore = notificationsStore.map((n) => ({ ...n, read: true }));
+    return { notifications: [...notificationsStore], unreadCount: 0 };
+  },
+
+  deleteTicket: async (id: string) => {
+    const existing = ticketsStore.find((t) => t.id === id);
+    ticketsStore = ticketsStore.filter((t) => t.id !== id);
+    if (existing) {
+      const stillActive = ticketsStore.some(
+        (t) =>
+          t.workstationId === existing.workstationId &&
+          (t.status === 'Open' || t.status === 'In Progress')
+      );
+      if (!stillActive) {
+        await mockBackend.updateWorkstationStatus(existing.workstationId, 'Operational').catch(() => {});
+      }
+    }
+    return { deleted: true };
+  },
+
+  resetDemoData: async () => {
+    workstationsStore = [...initialWorkstations];
+    ticketsStore = [...initialTickets];
+    notificationsStore = [...initialNotifications];
+    ticketCounter = 6;
+    notifCounter = 5;
+    return { reset: true };
+  },
+
   buildCsvString: () => {
     const headers = [
       'Ticket ID',

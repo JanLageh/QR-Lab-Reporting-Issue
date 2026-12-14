@@ -156,6 +156,10 @@ export const api = {
           method: 'PATCH',
         }),
 
+  markAllNotificationsRead: () => mockBackend.markAllNotificationsRead(),
+  deleteTicket: (id: string) => mockBackend.deleteTicket(id),
+  resetDemoData: () => mockBackend.resetDemoData(),
+
   getMockCsvString: () => mockBackend.buildCsvString(),
   getCsvExportUrl: () => `${apiBaseUrl}/api/tickets/export/csv`,
   getPrintSheetUrl: () => `${apiBaseUrl}/api/workstations/qr/print-sheet`,
