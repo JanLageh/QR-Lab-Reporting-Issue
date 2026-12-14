@@ -15,7 +15,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../services/api';
-import { COLORS } from '../theme/colors';
+import { CARD_SHADOW, COLORS } from '../theme/colors';
 import {
   CONCERN_CATEGORIES,
   FormType,
@@ -34,13 +34,14 @@ interface Props {
 export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSubmitted }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [showManual, setShowManual] = useState(false);
   const [manualInput, setManualInput] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifiedData, setVerifiedData] = useState<VerifyResponse | null>(null);
   const [sampleWorkstations, setSampleWorkstations] = useState<Workstation[]>([]);
 
-  // Student form state: Concern vs Report
+  // Student form state
   const [formType, setFormType] = useState<FormType>('Concern');
   const [category, setCategory] = useState<string>(CONCERN_CATEGORIES[0]);
   const [description, setDescription] = useState('');
@@ -52,6 +53,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
   const [submittedTicket, setSubmittedTicket] = useState<Ticket | null>(null);
 
   const activeCategories = formType === 'Concern' ? CONCERN_CATEGORIES : REPORT_CATEGORIES;
+  const currentStep = submittedTicket ? 3 : verifiedData ? 2 : 1;
 
   useEffect(() => {
     api
@@ -100,15 +102,15 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
   async function handleOpenCamera() {
     if (Platform.OS === 'web') {
       Alert.alert(
-        'Camera on Web',
-        'Use a smartphone with Expo Go to scan physical QR codes, or use the Quick Demo QR buttons / Manual Token input below.'
+        'Camera Scanner',
+        'Camera scanning works on your phone (APK / Expo Go). On desktop web, tap any Sample PC below to try it.'
       );
       return;
     }
     if (!permission?.granted) {
       const res = await requestPermission();
       if (!res.granted) {
-        Alert.alert('Camera Permission Required', 'Please enable camera access to scan workstation QR codes.');
+        Alert.alert('Camera Needed', 'Please allow camera access to scan workstation QR stickers.');
         return;
       }
     }
@@ -130,8 +132,8 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
     if (!verifiedData?.token) return;
     if (verifiedData.hasActiveTicket && !allowDuplicate) {
       Alert.alert(
-        'Active Ticket Already Exists',
-        `This workstation already has an active ${verifiedData.activeTicket?.formType || 'ticket'} (${verifiedData.activeTicket?.category}). Check "Submit anyway" if you are reporting a different issue.`
+        'Already Reported',
+        `This computer already has an active ${verifiedData.activeTicket?.formType || 'ticket'}. Check "Submit anyway" if you are reporting a different issue.`
       );
       return;
     }
@@ -153,7 +155,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
       setPhotoBase64(null);
       onTicketSubmitted?.();
     } catch (err: any) {
-      Alert.alert('Submission Failed', err.message || 'Could not submit form.');
+      Alert.alert('Could Not Send', err.message || 'Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -182,7 +184,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
           }}
         />
         <View style={styles.cameraOverlay}>
-          <Text style={styles.cameraTitle}>Point at Workstation QR Sticker</Text>
+          <Text style={styles.cameraTitle}>Point at the PC&apos;s QR Sticker</Text>
           <View style={styles.scanFrame} />
           <TouchableOpacity style={styles.cancelScanBtn} onPress={() => setCameraOpen(false)}>
             <Ionicons name="close" size={20} color="#fff" />
@@ -193,101 +195,159 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
     );
   }
 
-  if (submittedTicket) {
-    const isReport = submittedTicket.formType === 'Report';
-    return (
-      <ScrollView contentContainerStyle={styles.container}>
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      {/* Clean 3-Step Progress Bar */}
+      <View style={styles.stepper}>
+        {[
+          { step: 1, label: 'Scan PC' },
+          { step: 2, label: 'Write Form' },
+          { step: 3, label: 'Sent' },
+        ].map((item, idx) => {
+          const done = currentStep > item.step;
+          const active = currentStep === item.step;
+          return (
+            <React.Fragment key={item.step}>
+              <View style={styles.stepPill}>
+                <View
+                  style={[
+                    styles.stepCircle,
+                    active && styles.stepCircleActive,
+                    done && styles.stepCircleDone,
+                  ]}
+                >
+                  {done ? (
+                    <Ionicons name="checkmark" size={12} color="#fff" />
+                  ) : (
+                    <Text style={[styles.stepCircleText, (active || done) && { color: '#fff' }]}>
+                      {item.step}
+                    </Text>
+                  )}
+                </View>
+                <Text style={[styles.stepPillLabel, active && { color: COLORS.primary }]}>
+                  {item.label}
+                </Text>
+              </View>
+              {idx < 2 && <View style={[styles.stepLine, done && { backgroundColor: COLORS.success }]} />}
+            </React.Fragment>
+          );
+        })}
+      </View>
+
+      {/* STEP 3: Confirmation */}
+      {submittedTicket && (
         <View style={styles.successCard}>
           <View style={styles.successIconWrap}>
             <Ionicons name="checkmark-circle" size={64} color={COLORS.success} />
           </View>
-          <Text style={styles.successTitle}>{submittedTicket.formType} Sent to IT Staff!</Text>
+          <Text style={styles.successTitle}>{submittedTicket.formType} Sent!</Text>
           <Text style={styles.successSub}>
-            Your {submittedTicket.formType.toLowerCase()} has been delivered to the IT Staff account and logged on their dashboard.
+            Thank you. IT Staff has been notified about {submittedTicket.workstationId}.
           </Text>
           <View style={styles.ticketSummaryBox}>
-            <Text style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Form Type: </Text>
-              <Text style={{ fontWeight: '800', color: isReport ? COLORS.danger : COLORS.warning }}>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Type</Text>
+              <Text
+                style={[
+                  styles.summaryVal,
+                  { color: submittedTicket.formType === 'Report' ? COLORS.danger : COLORS.warning },
+                ]}
+              >
                 {submittedTicket.formType}
               </Text>
-            </Text>
-            <Text style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Ticket ID: </Text>
-              {submittedTicket.id}
-            </Text>
-            <Text style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Workstation: </Text>
-              {submittedTicket.workstationId} ({submittedTicket.labRoom})
-            </Text>
-            <Text style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Issue: </Text>
-              {submittedTicket.category}
-            </Text>
-            <Text style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Status: </Text>
-              {submittedTicket.status}
-            </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Computer</Text>
+              <Text style={styles.summaryVal}>
+                {submittedTicket.workstationId} ({submittedTicket.labRoom})
+              </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Issue</Text>
+              <Text style={styles.summaryVal}>{submittedTicket.category}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Ticket #</Text>
+              <Text style={styles.summaryVal}>{submittedTicket.id}</Text>
+            </View>
           </View>
           <TouchableOpacity style={styles.primaryBtn} onPress={handleReset}>
-            <Ionicons name="qr-code-outline" size={20} color="#fff" />
-            <Text style={styles.primaryBtnText}>Scan Another Workstation</Text>
+            <Ionicons name="qr-code-outline" size={18} color="#fff" />
+            <Text style={styles.primaryBtnText}>Scan Another Computer</Text>
           </TouchableOpacity>
         </View>
-      </ScrollView>
-    );
-  }
+      )}
 
-  return (
-    <ScrollView contentContainerStyle={styles.container}>
-      {!verifiedData && (
+      {/* STEP 1: Scan QR */}
+      {!submittedTicket && !verifiedData && (
         <>
           <View style={styles.heroCard}>
-            <View style={styles.heroBadge}>
-              <Ionicons name="school" size={14} color={COLORS.primary} />
-              <Text style={styles.heroBadgeText}>STUDENT PORTAL • NO LOGIN REQUIRED</Text>
+            <View style={styles.heroIconWrap}>
+              <Ionicons name="qr-code-outline" size={34} color={COLORS.primary} />
             </View>
-            <Text style={styles.heroTitle}>Scan Lab PC QR Code</Text>
+            <Text style={styles.heroTitle}>Scan the PC&apos;s QR Sticker</Text>
             <Text style={styles.heroDesc}>
-              Scan the QR sticker on your computer monitor or tower to send a Concern or Report directly to IT Staff.
+              Point your camera at the QR code on the monitor or tower so we know the exact lab room and computer number.
             </Text>
 
             <TouchableOpacity style={styles.scanBigBtn} onPress={handleOpenCamera}>
-              <Ionicons name="qr-code" size={24} color="#fff" />
-              <Text style={styles.scanBigBtnText}>Scan Workstation QR Code</Text>
+              <Ionicons name="camera" size={22} color="#fff" />
+              <Text style={styles.scanBigBtnText}>Open QR Scanner</Text>
             </TouchableOpacity>
-          </View>
 
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Or Paste QR URL / Signed Token</Text>
-            <View style={styles.inputRow}>
-              <TextInput
-                style={styles.inputFlex}
-                value={manualInput}
-                onChangeText={setManualInput}
-                placeholder="https://labreport.local/r/QRLAB:LAB1-PC01:..."
-                placeholderTextColor={COLORS.textMuted}
-                autoCapitalize="none"
+            <TouchableOpacity
+              style={styles.manualToggle}
+              onPress={() => setShowManual((prev) => !prev)}
+            >
+              <Text style={styles.manualToggleText}>
+                {showManual ? 'Hide manual code entry' : 'Or enter QR code manually'}
+              </Text>
+              <Ionicons
+                name={showManual ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={COLORS.primary}
               />
-              <TouchableOpacity
-                style={styles.verifySmallBtn}
-                onPress={() => handleVerifyToken(manualInput)}
-                disabled={verifying}
-              >
-                {verifying ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.verifySmallBtnText}>Verify</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
+
+            {showManual && (
+              <View style={styles.inputRow}>
+                <TextInput
+                  style={styles.inputFlex}
+                  value={manualInput}
+                  onChangeText={setManualInput}
+                  placeholder="Paste QR link or QRLAB:..."
+                  placeholderTextColor={COLORS.textMuted}
+                  autoCapitalize="none"
+                />
+                <TouchableOpacity
+                  style={styles.verifySmallBtn}
+                  onPress={() => handleVerifyToken(manualInput)}
+                  disabled={verifying}
+                >
+                  {verifying ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <Text style={styles.verifySmallBtnText}>Go</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
+          {verifyError && (
+            <View style={styles.errorBanner}>
+              <Ionicons name="shield-outline" size={22} color={COLORS.danger} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.errorTitle}>Invalid QR Code</Text>
+                <Text style={styles.errorText}>{verifyError}</Text>
+              </View>
+            </View>
+          )}
+
+          {/* Friendly Quick Demo Picker */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Quick Demo Scan (Mock Workstations)</Text>
-            <Text style={styles.helperText}>
-              Tap a lab computer to simulate scanning its QR code, or test a tampered QR token:
-            </Text>
+            <Text style={styles.sectionTitle}>Quick Demo (No Sticker Needed)</Text>
+            <Text style={styles.helperText}>Tap a sample computer below to test the form right away:</Text>
             <View style={styles.chipWrap}>
               {sampleWorkstations.map((ws) => (
                 <TouchableOpacity
@@ -304,51 +364,39 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
                 onPress={() => handleVerifyToken('https://labreport.local/r/QRLAB:LAB1-PC01:000000')}
               >
                 <Ionicons name="warning-outline" size={14} color={COLORS.danger} />
-                <Text style={[styles.demoChipText, { color: COLORS.danger }]}>Test Tampered QR</Text>
+                <Text style={[styles.demoChipText, { color: COLORS.danger }]}>Test Fake QR</Text>
               </TouchableOpacity>
             </View>
           </View>
-
-          {verifyError && (
-            <View style={styles.errorBanner}>
-              <Ionicons name="close-circle" size={24} color={COLORS.danger} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.errorTitle}>QR Verification Blocked</Text>
-                <Text style={styles.errorText}>{verifyError}</Text>
-              </View>
-            </View>
-          )}
         </>
       )}
 
-      {verifiedData?.workstation && (
+      {/* STEP 2: Concern vs Report Form */}
+      {!submittedTicket && verifiedData?.workstation && (
         <>
           <View style={styles.lockedCard}>
-            <View style={styles.lockedHeader}>
+            <View style={styles.lockedLeft}>
               <View style={styles.verifiedPill}>
-                <Ionicons name="lock-closed" size={13} color={COLORS.success} />
-                <Text style={styles.verifiedPillText}>VERIFIED &amp; LOCKED WORKSTATION</Text>
+                <Ionicons name="checkmark-circle" size={13} color={COLORS.success} />
+                <Text style={styles.verifiedPillText}>VERIFIED PC</Text>
               </View>
-              <TouchableOpacity onPress={handleReset}>
-                <Text style={styles.changeLink}>Rescan</Text>
-              </TouchableOpacity>
+              <Text style={styles.lockedWsId}>{verifiedData.workstation.id}</Text>
+              <Text style={styles.lockedLab}>{verifiedData.workstation.labRoom}</Text>
             </View>
-            <Text style={styles.lockedWsId}>{verifiedData.workstation.id}</Text>
-            <Text style={styles.lockedLab}>{verifiedData.workstation.labRoom}</Text>
-            {!!verifiedData.workstation.specs && (
-              <Text style={styles.lockedSpecs}>{verifiedData.workstation.specs}</Text>
-            )}
-            <Text style={styles.lockedToken}>Token: {verifiedData.token}</Text>
+            <TouchableOpacity style={styles.rescanPill} onPress={handleReset}>
+              <Ionicons name="scan-outline" size={14} color="#fff" />
+              <Text style={styles.rescanText}>Change</Text>
+            </TouchableOpacity>
           </View>
 
           {verifiedData.hasActiveTicket && verifiedData.activeTicket && (
             <View style={styles.warningBanner}>
-              <Ionicons name="alert-circle" size={24} color={COLORS.warning} />
+              <Ionicons name="information-circle" size={22} color={COLORS.warning} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.warningTitle}>Active {verifiedData.activeTicket.formType} Already Exists</Text>
+                <Text style={styles.warningTitle}>Already Reported</Text>
                 <Text style={styles.warningText}>
-                  {verifiedData.activeTicket.id} ({verifiedData.activeTicket.status}):{' '}
-                  {verifiedData.activeTicket.category} — &quot;{verifiedData.activeTicket.description || 'No notes'}&quot;
+                  IT Staff is already aware of: &quot;{verifiedData.activeTicket.category}&quot; (
+                  {verifiedData.activeTicket.status}).
                 </Text>
                 <TouchableOpacity
                   style={styles.checkboxRow}
@@ -359,15 +407,14 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
                     size={20}
                     color={COLORS.warning}
                   />
-                  <Text style={styles.checkboxLabel}>This is a different issue — submit anyway</Text>
+                  <Text style={styles.checkboxLabel}>It&apos;s a different issue — submit anyway</Text>
                 </TouchableOpacity>
               </View>
             </View>
           )}
 
-          {/* Step 1: Concern vs Report selector */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>1. What kind of form are you writing?</Text>
+            <Text style={styles.sectionTitle}>What kind of form are you writing?</Text>
             <View style={styles.formTypeRow}>
               <TouchableOpacity
                 style={[
@@ -392,7 +439,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
                   </Text>
                 </View>
                 <Text style={styles.formTypeDesc}>
-                  Intermittent or minor issues (e.g., mouse sometimes stops moving, PC randomly shutting down)
+                  Intermittent issue (e.g., mouse stops moving, PC randomly shuts down)
                 </Text>
               </TouchableOpacity>
 
@@ -419,15 +466,12 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
                   </Text>
                 </View>
                 <Text style={styles.formTypeDesc}>
-                  Critical or missing hardware (e.g., mouse is missing, computer not turning on)
+                  Missing or broken (e.g., mouse is missing, PC won&apos;t turn on)
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {/* Step 2: Tailored Category */}
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>
-              2. Select {formType} Category
-            </Text>
+            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>What&apos;s happening?</Text>
             <View style={styles.chipWrap}>
               {activeCategories.map((cat) => {
                 const selected = category === cat;
@@ -449,16 +493,15 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
               })}
             </View>
 
-            {/* Step 3: Details */}
-            <Text style={[styles.sectionTitle, { marginTop: 16 }]}>3. Describe the {formType}</Text>
+            <Text style={[styles.sectionTitle, { marginTop: 18 }]}>Short Description</Text>
             <TextInput
               style={styles.textArea}
               value={description}
               onChangeText={setDescription}
               placeholder={
                 formType === 'Concern'
-                  ? 'e.g., The mouse stops moving every few minutes, or the PC randomly shuts down...'
-                  : 'e.g., The mouse is missing from the desk, or the computer will not turn on...'
+                  ? 'e.g., Mouse cursor freezes every few minutes...'
+                  : 'e.g., The mouse is missing from this desk...'
               }
               placeholderTextColor={COLORS.textMuted}
               multiline
@@ -472,7 +515,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
                   style={styles.input}
                   value={reporterName}
                   onChangeText={setReporterName}
-                  placeholder="Anonymous Student"
+                  placeholder="Anonymous"
                   placeholderTextColor={COLORS.textMuted}
                 />
               </View>
@@ -482,7 +525,7 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
                   style={styles.input}
                   value={studentId}
                   onChangeText={setStudentId}
-                  placeholder="e.g. 2023-00123"
+                  placeholder="2023-00123"
                   placeholderTextColor={COLORS.textMuted}
                 />
               </View>
@@ -490,14 +533,14 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
 
             <View style={styles.photoRow}>
               <TouchableOpacity style={styles.photoBtn} onPress={handlePickPhoto}>
-                <Ionicons name="camera-outline" size={18} color={COLORS.primary} />
+                <Ionicons name="image-outline" size={18} color={COLORS.primary} />
                 <Text style={styles.photoBtnText}>
-                  {photoBase64 ? 'Change Photo' : 'Attach Photo (Optional)'}
+                  {photoBase64 ? 'Change Attached Photo' : 'Attach Photo (Optional)'}
                 </Text>
               </TouchableOpacity>
               {photoBase64 && (
                 <TouchableOpacity onPress={() => setPhotoBase64(null)}>
-                  <Text style={{ color: COLORS.danger, fontWeight: '600' }}>Remove</Text>
+                  <Text style={{ color: COLORS.danger, fontWeight: '700', fontSize: 13 }}>Remove</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -529,53 +572,81 @@ export function ScanReportScreen({ initialToken, onClearInitialToken, onTicketSu
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, paddingBottom: 32 },
-  heroCard: {
+  container: { padding: 16, gap: 14, paddingBottom: 36 },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 20,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  heroBadge: {
-    flexDirection: 'row',
+  stepPill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stepCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: COLORS.surfaceMuted,
     alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    marginBottom: 10,
+    justifyContent: 'center',
   },
-  heroBadgeText: { fontSize: 11, fontWeight: '800', color: COLORS.primary, letterSpacing: 0.4 },
-  heroTitle: { fontSize: 22, fontWeight: '800', color: COLORS.text, marginBottom: 6 },
-  heroDesc: { fontSize: 14, color: COLORS.textSecondary, lineHeight: 20, marginBottom: 16 },
+  stepCircleActive: { backgroundColor: COLORS.primary },
+  stepCircleDone: { backgroundColor: COLORS.success },
+  stepCircleText: { fontSize: 11, fontWeight: '800', color: COLORS.textMuted },
+  stepPillLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
+  stepLine: { width: 22, height: 2, backgroundColor: COLORS.border, marginHorizontal: 6 },
+  heroCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 20,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    ...CARD_SHADOW,
+  },
+  heroIconWrap: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  heroTitle: { fontSize: 21, fontWeight: '900', color: COLORS.text, textAlign: 'center', marginBottom: 6 },
+  heroDesc: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 20, marginBottom: 18 },
   scanBigBtn: {
+    width: '100%',
     backgroundColor: COLORS.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
     paddingVertical: 15,
-    borderRadius: 12,
+    borderRadius: 14,
   },
-  scanBigBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  scanBigBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  manualToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 14 },
+  manualToggleText: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...CARD_SHADOW,
   },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginBottom: 8 },
   helperText: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 10 },
-  inputRow: { flexDirection: 'row', gap: 8 },
+  inputRow: { flexDirection: 'row', gap: 8, width: '100%', marginTop: 12 },
   inputFlex: {
     flex: 1,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
@@ -584,12 +655,12 @@ const styles = StyleSheet.create({
   },
   verifySmallBtn: {
     backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+    paddingHorizontal: 18,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  verifySmallBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  verifySmallBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   demoChip: {
     flexDirection: 'row',
@@ -608,7 +679,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.dangerLight,
     borderColor: COLORS.danger,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     alignItems: 'flex-start',
   },
@@ -616,32 +687,45 @@ const styles = StyleSheet.create({
   errorText: { fontSize: 13, color: '#7F1D1D', lineHeight: 18 },
   lockedCard: {
     backgroundColor: '#0F172A',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    ...CARD_SHADOW,
   },
-  lockedHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  lockedLeft: { flex: 1 },
   verifiedPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
+    alignSelf: 'flex-start',
     backgroundColor: COLORS.successLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 999,
+    marginBottom: 6,
   },
-  verifiedPillText: { fontSize: 11, fontWeight: '800', color: COLORS.success },
-  changeLink: { color: '#93C5FD', fontWeight: '700', fontSize: 13 },
-  lockedWsId: { fontSize: 26, fontWeight: '900', color: '#FFFFFF' },
-  lockedLab: { fontSize: 15, fontWeight: '600', color: '#CBD5E1', marginTop: 2 },
-  lockedSpecs: { fontSize: 12, color: '#94A3B8', marginTop: 6 },
-  lockedToken: { fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', color: '#64748B', marginTop: 8 },
+  verifiedPillText: { fontSize: 10, fontWeight: '800', color: COLORS.success },
+  lockedWsId: { fontSize: 24, fontWeight: '900', color: '#FFFFFF' },
+  lockedLab: { fontSize: 14, fontWeight: '600', color: '#CBD5E1', marginTop: 2 },
+  rescanPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  rescanText: { color: '#fff', fontWeight: '700', fontSize: 12 },
   warningBanner: {
     flexDirection: 'row',
     gap: 10,
     backgroundColor: COLORS.warningLight,
     borderColor: COLORS.warning,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
   },
   warningTitle: { fontSize: 14, fontWeight: '800', color: '#92400E', marginBottom: 2 },
@@ -653,22 +737,16 @@ const styles = StyleSheet.create({
     flex: 1,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 14,
+    padding: 13,
     backgroundColor: COLORS.surfaceMuted,
     gap: 6,
   },
-  formTypeConcernActive: {
-    borderColor: COLORS.warning,
-    backgroundColor: COLORS.warningLight,
-  },
-  formTypeReportActive: {
-    borderColor: COLORS.danger,
-    backgroundColor: COLORS.dangerLight,
-  },
+  formTypeConcernActive: { borderColor: COLORS.warning, backgroundColor: COLORS.warningLight },
+  formTypeReportActive: { borderColor: COLORS.danger, backgroundColor: COLORS.dangerLight },
   formTypeHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   formTypeTitle: { fontSize: 15, fontWeight: '900', color: COLORS.text },
-  formTypeDesc: { fontSize: 11, color: COLORS.textSecondary, lineHeight: 15 },
+  formTypeDesc: { fontSize: 11, color: COLORS.textSecondary, lineHeight: 16 },
   catChip: {
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -682,7 +760,7 @@ const styles = StyleSheet.create({
   textArea: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 12,
     fontSize: 14,
     color: COLORS.text,
@@ -691,11 +769,11 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   twoCol: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  fieldLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 4 },
+  fieldLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 4 },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 9,
     fontSize: 13,
@@ -705,41 +783,41 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
   photoBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   photoBtnText: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
-  photoPreview: { width: '100%', height: 160, borderRadius: 10, marginTop: 10, resizeMode: 'cover' },
+  photoPreview: { width: '100%', height: 160, borderRadius: 12, marginTop: 10, resizeMode: 'cover' },
   primaryBtn: {
     backgroundColor: COLORS.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 15,
+    borderRadius: 14,
     marginTop: 18,
   },
   btnDisabled: { opacity: 0.45 },
-  primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  primaryBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   successCard: {
     backgroundColor: COLORS.surface,
-    borderRadius: 16,
+    borderRadius: 20,
     padding: 24,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...CARD_SHADOW,
   },
-  successIconWrap: { marginBottom: 10 },
-  successTitle: { fontSize: 22, fontWeight: '800', color: COLORS.text },
-  successSub: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', marginTop: 6, marginBottom: 16 },
+  successIconWrap: { marginBottom: 8 },
+  successTitle: { fontSize: 23, fontWeight: '900', color: COLORS.text },
+  successSub: { fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', marginTop: 6, marginBottom: 18 },
   ticketSummaryBox: {
     width: '100%',
     backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 6,
+    gap: 10,
   },
-  summaryRow: { fontSize: 13, color: COLORS.text },
-  summaryLabel: { fontWeight: '700', color: COLORS.textSecondary },
+  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  summaryLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textMuted },
+  summaryVal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
   cameraContainer: { flex: 1, backgroundColor: '#000' },
   cameraOverlay: {
     flex: 1,
@@ -753,8 +831,8 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderWidth: 3,
-    borderColor: '#38BDF8',
-    borderRadius: 18,
+    borderColor: '#60A5FA',
+    borderRadius: 20,
     backgroundColor: 'transparent',
   },
   cancelScanBtn: {

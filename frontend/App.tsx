@@ -101,11 +101,25 @@ export default function App() {
                 ? 'IT Staff Portal'
                 : 'QR Lab Issue System'}
             </Text>
-            <Text style={styles.headerSub} numberOfLines={1}>
-              {role === 'staff' && staffAccount
-                ? `${staffAccount.name} • ${dbMode}`
-                : `Mode: ${dbMode === 'offline' ? 'Disconnected' : dbMode}`}
-            </Text>
+            <View style={styles.statusSubRow}>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: dbMode === 'offline' ? COLORS.danger : COLORS.success },
+                ]}
+              />
+              <Text style={styles.headerSub} numberOfLines={1}>
+                {role === 'staff' && staffAccount
+                  ? `${staffAccount.name} • ${
+                      dbMode === 'mock-data' ? 'Demo Mode' : dbMode === 'offline' ? 'Offline' : 'Live Cloud'
+                    }`
+                  : dbMode === 'mock-data'
+                  ? 'Demo Mode (Offline Ready)'
+                  : dbMode === 'offline'
+                  ? 'Offline'
+                  : 'Live Cloud Connected'}
+              </Text>
+            </View>
           </View>
 
           <View style={styles.headerActions}>
@@ -313,7 +327,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerTitle: { fontSize: 18, fontWeight: '900', color: COLORS.text },
-  headerSub: { fontSize: 11, color: COLORS.textSecondary, marginTop: 1 },
+  statusSubRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  headerSub: { fontSize: 11, color: COLORS.textSecondary, fontWeight: '600' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   switchBtn: {
     flexDirection: 'row',

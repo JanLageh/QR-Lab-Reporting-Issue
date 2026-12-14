@@ -17,7 +17,7 @@ import {
 import QRCode from 'react-native-qrcode-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { api, isMockMode } from '../services/api';
-import { COLORS } from '../theme/colors';
+import { CARD_SHADOW, COLORS } from '../theme/colors';
 import { Workstation, WorkstationStatus } from '../types';
 
 const WORKSTATION_STATUSES: WorkstationStatus[] = ['Operational', 'Reported Issue', 'Out of Service'];
@@ -299,8 +299,11 @@ export function WorkstationsScreen({
                       </TouchableOpacity>
                     </View>
                     <Text style={styles.labRoom}>{ws.labRoom}</Text>
-                    {!!ws.specs && <Text style={styles.specs}>{ws.specs}</Text>}
-                    <Text style={styles.tokenText}>{ws.qrToken}</Text>
+                    {!!ws.specs && (
+                      <Text style={styles.specs} numberOfLines={1}>
+                        {ws.specs}
+                      </Text>
+                    )}
 
                     <View style={styles.cardActions}>
                       <TouchableOpacity style={styles.smallActionBtn} onPress={() => setManageTarget(ws)}>
@@ -314,6 +317,7 @@ export function WorkstationsScreen({
                         <Ionicons name="scan-outline" size={13} color={COLORS.success} />
                         <Text style={[styles.smallActionText, { color: COLORS.success }]}>Test Scan</Text>
                       </TouchableOpacity>
+                      <Text style={styles.tapMoreHint}>Tap card for details</Text>
                     </View>
                   </View>
 
@@ -605,10 +609,11 @@ const styles = StyleSheet.create({
   printBtnText: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 15,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...CARD_SHADOW,
   },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   idRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
@@ -627,6 +632,7 @@ const styles = StyleSheet.create({
   cardActions: { flexDirection: 'row', gap: 12, marginTop: 8 },
   smallActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   smallActionText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
+  tapMoreHint: { fontSize: 11, color: COLORS.textMuted, marginLeft: 'auto' },
   qrThumbBtn: {
     alignItems: 'center',
     justifyContent: 'center',

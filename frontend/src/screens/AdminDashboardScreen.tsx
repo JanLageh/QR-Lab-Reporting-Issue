@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api, isMockMode } from '../services/api';
-import { COLORS } from '../theme/colors';
+import { CARD_SHADOW, COLORS } from '../theme/colors';
 import { FormType, Ticket, TicketStatus, TicketSummary } from '../types';
 
 const STATUS_FILTERS: Array<'All' | TicketStatus> = ['All', 'Open', 'In Progress', 'Resolved'];
@@ -101,6 +101,19 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
     }
   }
 
+  async function handleQuickStatus(ticket: Ticket, status: TicketStatus) {
+    setSaving(true);
+    try {
+      await api.updateTicket(ticket.id, { status });
+      setDetailTicket(null);
+      await loadTickets();
+    } catch (err: any) {
+      Alert.alert('Update Failed', err.message || 'Could not update ticket.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleExportCsv() {
     if (isMockMode()) {
       const csv = api.getMockCsvString();
@@ -162,20 +175,41 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
           />
         }
       >
-        {/* KPI Row */}
+        {/* Tappable KPI Row */}
         <View style={styles.kpiGrid}>
-          <View style={[styles.kpiCard, { borderLeftColor: COLORS.danger }]}>
+          <TouchableOpacity
+            style={[
+              styles.kpiCard,
+              { borderLeftColor: COLORS.danger },
+              filter === 'Open' && { backgroundColor: COLORS.dangerLight },
+            ]}
+            onPress={() => setFilter(filter === 'Open' ? 'All' : 'Open')}
+          >
             <Text style={styles.kpiLabel}>Open</Text>
             <Text style={[styles.kpiValue, { color: COLORS.danger }]}>{summary.open}</Text>
-          </View>
-          <View style={[styles.kpiCard, { borderLeftColor: COLORS.warning }]}>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.kpiCard,
+              { borderLeftColor: COLORS.warning },
+              filter === 'In Progress' && { backgroundColor: COLORS.warningLight },
+            ]}
+            onPress={() => setFilter(filter === 'In Progress' ? 'All' : 'In Progress')}
+          >
             <Text style={styles.kpiLabel}>In Progress</Text>
             <Text style={[styles.kpiValue, { color: COLORS.warning }]}>{summary.inProgress}</Text>
-          </View>
-          <View style={[styles.kpiCard, { borderLeftColor: COLORS.success }]}>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.kpiCard,
+              { borderLeftColor: COLORS.success },
+              filter === 'Resolved' && { backgroundColor: COLORS.successLight },
+            ]}
+            onPress={() => setFilter(filter === 'Resolved' ? 'All' : 'Resolved')}
+          >
             <Text style={styles.kpiLabel}>Resolved</Text>
             <Text style={[styles.kpiValue, { color: COLORS.success }]}>{summary.resolved}</Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Actions & Search */}
@@ -408,9 +442,15 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
                     )}
 
                     <View style={styles.modalActions}>
-                      <TouchableOpacity style={styles.cancelBtn} onPress={() => setDetailTicket(null)}>
-                        <Text style={styles.cancelBtnText}>Close</Text>
-                      </TouchableOpacity>
+                      {detailTicket.status !== 'Resolved' && (
+                        <TouchableOpacity
+                          style={[styles.saveBtn, { backgroundColor: COLORS.success }]}
+                          onPress={() => handleQuickStatus(detailTicket, 'Resolved')}
+                          disabled={saving}
+                        >
+                          <Text style={styles.saveBtnText}>Mark Resolved</Text>
+                        </TouchableOpacity>
+                      )}
                       <TouchableOpacity
                         style={styles.saveBtn}
                         onPress={() => {
@@ -419,7 +459,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
                           openUpdateModal(t);
                         }}
                       >
-                        <Text style={styles.saveBtnText}>Update Status</Text>
+                        <Text style={styles.saveBtnText}>Edit / Notes</Text>
                       </TouchableOpacity>
                     </View>
                   </>
@@ -537,11 +577,12 @@ const styles = StyleSheet.create({
   emptyText: { color: COLORS.textMuted, fontSize: 14, fontWeight: '600' },
   ticketCard: {
     backgroundColor: COLORS.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 15,
     borderWidth: 1,
     borderColor: COLORS.border,
     gap: 6,
+    ...CARD_SHADOW,
   },
   ticketTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   wsBadge: {
