@@ -95,6 +95,7 @@ describe('REST API Endpoints', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         qrToken: tokenLab2,
+        formType: 'Concern',
         category: 'Display / Monitor',
         description: 'Monitor flickers intermittently',
         reporterName: 'Jan Nino',
@@ -103,6 +104,7 @@ describe('REST API Endpoints', () => {
     assert.equal(createRes.status, 201);
     const created = await createRes.json();
     assert.equal(created.ticket.status, 'Open');
+    assert.equal(created.ticket.formType, 'Concern');
     assert.ok(created.notification.id);
 
     // Rescanning / submitting again without allowDuplicate returns 409
@@ -134,7 +136,7 @@ describe('REST API Endpoints', () => {
     const csvRes = await fetch(`${baseUrl}/api/tickets/export/csv`);
     assert.equal(csvRes.status, 200);
     const csvText = await csvRes.text();
-    assert.ok(csvText.includes('Ticket ID,Workstation ID,Laboratory'));
+    assert.ok(csvText.includes('Ticket ID,Form Type,Workstation ID,Laboratory'));
     assert.ok(csvText.includes('Monitor flickers intermittently'));
   });
 });

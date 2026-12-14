@@ -16,9 +16,11 @@ import { StaffNotification } from '../types';
 export function AlertsScreen({
   refreshTrigger,
   onUnreadChange,
+  onOpenDashboard,
 }: {
   refreshTrigger: number;
   onUnreadChange: (count: number) => void;
+  onOpenDashboard?: () => void;
 }) {
   const [notifications, setNotifications] = useState<StaffNotification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,6 +54,17 @@ export function AlertsScreen({
     }
   }
 
+  async function handleMarkAllRead() {
+    try {
+      await api.markAllNotificationsRead();
+      await loadAlerts();
+    } catch {
+      // ignore
+    }
+  }
+
+  const hasUnread = notifications.some((n) => !n.read);
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -68,9 +81,16 @@ export function AlertsScreen({
       <View style={styles.infoBanner}>
         <Ionicons name="notifications-outline" size={20} color={COLORS.primary} />
         <Text style={styles.infoText}>
-          Real-time IT technician alerts dispatched automatically whenever a workstation issue is reported.
+          Real-time IT technician alerts dispatched automatically whenever a student submits a Concern or Report.
         </Text>
       </View>
+
+      {hasUnread && (
+        <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAllRead}>
+          <Ionicons name="checkmark-done-outline" size={16} color={COLORS.primary} />
+          <Text style={styles.markAllText}>Mark All as Read</Text>
+        </TouchableOpacity>
+      )}
 
       {loading ? (
         <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
@@ -84,7 +104,10 @@ export function AlertsScreen({
           <TouchableOpacity
             key={n.id}
             style={[styles.card, !n.read && styles.cardUnread]}
-            onPress={() => !n.read && handleMarkRead(n.id)}
+            onPress={async () => {
+              if (!n.read) await handleMarkRead(n.id);
+              onOpenDashboard?.();
+            }}
           >
             <View style={styles.cardTop}>
               <View style={styles.leftRow}>
@@ -97,12 +120,30 @@ export function AlertsScreen({
             </View>
             <Text style={styles.msg}>{n.message}</Text>
             <View style={styles.channelRow}>
+              <View
+                style={[
+                  styles.channelPill,
+                  {
+                    backgroundColor:
+                      n.formType === 'Concern' ? COLORS.warningLight : COLORS.dangerLight,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.channelText,
+                    { color: n.formType === 'Concern' ? COLORS.warning : COLORS.danger },
+                  ]}
+                >
+                  {(n.formType || 'Report').toUpperCase()}
+                </Text>
+              </View>
               {(n.channels || ['in-app']).map((ch) => (
                 <View key={ch} style={styles.channelPill}>
                   <Text style={styles.channelText}>{ch.toUpperCase()}</Text>
                 </View>
               ))}
-              {!n.read && <Text style={styles.tapHint}>Tap to mark read</Text>}
+              <Text style={styles.tapHint}>{n.read ? 'Open Dashboard' : 'Tap to view'}</Text>
             </View>
           </TouchableOpacity>
         ))
@@ -122,6 +163,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   infoText: { flex: 1, fontSize: 12, color: COLORS.primaryDark, fontWeight: '600', lineHeight: 17 },
+  markAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  markAllText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
   emptyBox: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   emptyText: { color: COLORS.textMuted, fontSize: 14, fontWeight: '600' },
   card: {

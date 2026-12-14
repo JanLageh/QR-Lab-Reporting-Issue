@@ -160,6 +160,9 @@ async function getAllTickets(filters = {}) {
   if (filters.category) {
     items = items.filter((t) => t.category === filters.category);
   }
+  if (filters.formType && filters.formType !== 'All') {
+    items = items.filter((t) => t.formType === filters.formType);
+  }
   return items;
 }
 
@@ -186,6 +189,7 @@ async function createTicket(ticketData) {
     id,
     workstationId: ticketData.workstationId.toUpperCase().trim(),
     labRoom: ticketData.labRoom,
+    formType: ticketData.formType === 'Concern' ? 'Concern' : 'Report',
     category: ticketData.category,
     description: ticketData.description || '',
     reporterName: ticketData.reporterName || 'Anonymous Student',
@@ -244,6 +248,7 @@ async function createNotification(notificationData) {
     ticketId: notificationData.ticketId,
     workstationId: notificationData.workstationId,
     labRoom: notificationData.labRoom,
+    formType: notificationData.formType || 'Report',
     category: notificationData.category,
     message: notificationData.message,
     channels: notificationData.channels || ['in-app'],

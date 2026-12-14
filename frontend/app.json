@@ -14,7 +14,13 @@
       }
     },
     "android": {
-      "permissions": ["CAMERA"]
+      "package": "com.jan.qrlabissuereporter",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "bundler": "metro"
@@ -32,6 +38,11 @@
           "photosPermission": "Allow attaching an optional photo of a computer error screen."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "0d6bba88-3cf3-492f-8589-08591e58973e"
+      }
+    }
   }
 }

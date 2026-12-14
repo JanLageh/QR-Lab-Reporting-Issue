@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Linking,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -13,11 +16,12 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../services/api';
+import { api, isMockMode } from '../services/api';
 import { COLORS } from '../theme/colors';
-import { Ticket, TicketStatus, TicketSummary } from '../types';
+import { FormType, Ticket, TicketStatus, TicketSummary } from '../types';
 
 const STATUS_FILTERS: Array<'All' | TicketStatus> = ['All', 'Open', 'In Progress', 'Resolved'];
+const TYPE_FILTERS: Array<'All' | FormType> = ['All', 'Report', 'Concern'];
 
 function statusBadgeColors(status: TicketStatus) {
   switch (status) {
@@ -32,8 +36,16 @@ function statusBadgeColors(status: TicketStatus) {
 
 export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: number }) {
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [summary, setSummary] = useState<TicketSummary>({ total: 0, open: 0, inProgress: 0, resolved: 0 });
+  const [summary, setSummary] = useState<TicketSummary>({
+    total: 0,
+    open: 0,
+    inProgress: 0,
+    resolved: 0,
+    concerns: 0,
+    reports: 0,
+  });
   const [filter, setFilter] = useState<'All' | TicketStatus>('All');
+  const [typeFilter, setTypeFilter] = useState<'All' | FormType>('All');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,7 +58,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
 
   const loadTickets = useCallback(async () => {
     try {
-      const res = await api.getTickets(filter);
+      const res = await api.getTickets(filter, typeFilter);
       setTickets(res.tickets);
       setSummary(res.summary);
     } catch (err: any) {
@@ -55,7 +67,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
       setLoading(false);
       setRefreshing(false);
     }
-  }, [filter]);
+  }, [filter, typeFilter]);
 
   useEffect(() => {
     loadTickets();
@@ -86,11 +98,40 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
     }
   }
 
-  function handleExportCsv() {
+  async function handleExportCsv() {
+    if (isMockMode()) {
+      const csv = api.getMockCsvString();
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `lab-maintenance-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+      try {
+        await Share.share({
+          title: 'Lab Maintenance Logs (CSV)',
+          message: csv,
+        });
+      } catch {
+        Alert.alert('CSV Maintenance Log', csv.slice(0, 600));
+      }
+      return;
+    }
     const url = api.getCsvExportUrl();
     Linking.openURL(url).catch(() => {
       Alert.alert('Export CSV', `Open this URL in your browser to download the CSV:\n${url}`);
     });
+  }
+
+  async function handleDeleteSelectedTicket() {
+    if (!selectedTicket) return;
+    await api.deleteTicket(selectedTicket.id);
+    setSelectedTicket(null);
+    await loadTickets();
   }
 
   const filteredTickets = tickets.filter((t) => {
@@ -152,7 +193,7 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
           </TouchableOpacity>
         </View>
 
-        {/* Filter Pills */}
+        {/* Filter Pills: Status & Form Type */}
         <View style={styles.filterRow}>
           {STATUS_FILTERS.map((st) => (
             <TouchableOpacity
@@ -161,6 +202,32 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
               onPress={() => setFilter(st)}
             >
               <Text style={[styles.filterText, filter === st && styles.filterTextActive]}>{st}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.filterRow}>
+          {TYPE_FILTERS.map((ft) => (
+            <TouchableOpacity
+              key={ft}
+              style={[
+                styles.filterPill,
+                typeFilter === ft &&
+                  (ft === 'Report'
+                    ? { backgroundColor: COLORS.danger, borderColor: COLORS.danger }
+                    : ft === 'Concern'
+                    ? { backgroundColor: COLORS.warning, borderColor: COLORS.warning }
+                    : styles.filterPillActive),
+              ]}
+              onPress={() => setTypeFilter(ft)}
+            >
+              <Text style={[styles.filterText, typeFilter === ft && styles.filterTextActive]}>
+                {ft === 'All'
+                  ? `All Types (${summary.total})`
+                  : ft === 'Report'
+                  ? `Reports (${summary.reports})`
+                  : `Concerns (${summary.concerns})`}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -179,9 +246,29 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
             return (
               <View key={ticket.id} style={styles.ticketCard}>
                 <View style={styles.ticketTop}>
-                  <View style={styles.wsBadge}>
-                    <Ionicons name="desktop" size={13} color={COLORS.primary} />
-                    <Text style={styles.wsBadgeText}>{ticket.workstationId}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={styles.wsBadge}>
+                      <Ionicons name="desktop" size={13} color={COLORS.primary} />
+                      <Text style={styles.wsBadgeText}>{ticket.workstationId}</Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        {
+                          backgroundColor:
+                            ticket.formType === 'Concern' ? COLORS.warningLight : COLORS.dangerLight,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          { color: ticket.formType === 'Concern' ? COLORS.warning : COLORS.danger },
+                        ]}
+                      >
+                        {(ticket.formType || 'Report').toUpperCase()}
+                      </Text>
+                    </View>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
                     <Text style={[styles.statusBadgeText, { color: badge.text }]}>{ticket.status}</Text>
@@ -193,6 +280,12 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
                   {ticket.labRoom} • Reported by {ticket.reporterName}
                 </Text>
                 {!!ticket.description && <Text style={styles.ticketDesc}>{ticket.description}</Text>}
+                {!!ticket.photoBase64 && (
+                  <Image
+                    source={{ uri: ticket.photoBase64 }}
+                    style={{ width: '100%', height: 140, borderRadius: 10, marginTop: 4 }}
+                  />
+                )}
                 {!!ticket.resolutionNotes && (
                   <View style={styles.notesBox}>
                     <Text style={styles.notesLabel}>Technician Notes:</Text>
@@ -245,11 +338,19 @@ export function AdminDashboardScreen({ refreshTrigger }: { refreshTrigger: numbe
             />
 
             <View style={styles.modalActions}>
+              {isMockMode() && (
+                <TouchableOpacity
+                  style={[styles.cancelBtn, { borderColor: COLORS.danger, backgroundColor: COLORS.dangerLight }]}
+                  onPress={handleDeleteSelectedTicket}
+                >
+                  <Text style={[styles.cancelBtnText, { color: COLORS.danger }]}>Delete</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setSelectedTicket(null)}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.saveBtn} onPress={handleSaveUpdate} disabled={saving}>
-                {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Save Changes</Text>}
+                {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveBtnText}>Save</Text>}
               </TouchableOpacity>
             </View>
           </View>
